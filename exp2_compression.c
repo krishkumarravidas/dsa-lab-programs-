@@ -2,138 +2,59 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX 1000
+struct Node { char ch; int freq; struct Node *l, *r; };
+char codes[256][50];
 
-struct Node {
-    unsigned char ch;
-    int freq;
-    struct Node *left, *right;
-};
-
-char codes[256][256];
-
-struct Node *newNode(unsigned char ch, int freq, struct Node *l, struct Node *r) {
+struct Node *newNode(char ch, int f, struct Node *l, struct Node *r) {
     struct Node *n = malloc(sizeof(struct Node));
-    if (n == NULL)
-        exit(1);
-    n->ch = ch;
-    n->freq = freq;
-    n->left = l;
-    n->right = r;
+    n->ch = ch; n->freq = f; n->l = l; n->r = r;
     return n;
 }
 
-/* remove and return the node with the smallest frequency */
-struct Node *removeMin(struct Node *list[], int *size) {
-    int min = 0;
+struct Node *removeMin(struct Node *a[], int *size) {
+    int m = 0;
     for (int i = 1; i < *size; i++)
-        if (list[i]->freq < list[min]->freq)
-            min = i;
-    struct Node *n = list[min];
-    list[min] = list[--(*size)];
-    return n;
+        if (a[i]->freq < a[m]->freq) m = i;
+    struct Node *t = a[m];
+    a[m] = a[--(*size)];
+    return t;
 }
 
-void makeCodes(struct Node *root, char code[], int depth) {
-    if (!root->left && !root->right) {
-        if (depth == 0)
-            code[depth++] = '0';
-        code[depth] = '\0';
-        strcpy(codes[root->ch], code);
-        return;
-    }
-    code[depth] = '0';
-    makeCodes(root->left, code, depth + 1);
-    code[depth] = '1';
-    makeCodes(root->right, code, depth + 1);
-}
-
-void freeTree(struct Node *root) {
-    if (root == NULL)
-        return;
-    freeTree(root->left);
-    freeTree(root->right);
-    free(root);
-}
-
-int rleSize(const char *s) {
-    int size = 0, i = 0, n = strlen(s);
-    while (i < n) {
-        int run = 1;
-        while (i + run < n && s[i + run] == s[i] && run < 255)
-            run++;
-        size += 2; /* 1 byte character + 1 byte count */
-        i += run;
-    }
-    return size;
+void makeCodes(struct Node *t, char code[], int d) {
+    if (!t->l) { code[d] = '\0'; strcpy(codes[(unsigned char)t->ch], d ? code : "0"); return; }
+    code[d] = '0'; makeCodes(t->l, code, d + 1);
+    code[d] = '1'; makeCodes(t->r, code, d + 1);
 }
 
 int main() {
-    char text[MAX], code[256];
-    char bits[MAX * 16] = "";
-    int freq[256] = {0}, size = 0, used = 0, pos = 0;
-    struct Node *list[256];
-
+    char text[500], code[50];
+    int freq[256] = {0}, size = 0, bits = 0, rle = 0;
+    struct Node *a[256];
     printf("Enter text: ");
-    if (fgets(text, MAX, stdin) == NULL)
-        return 1;
+    fgets(text, 500, stdin);
     text[strcspn(text, "\n")] = '\0';
     int n = strlen(text);
-    if (n == 0) {
-        printf("Empty input\n");
-        return 0;
-    }
-
-    for (int i = 0; i < n; i++)
-        freq[(unsigned char)text[i]]++;
-
+    for (int i = 0; i < n; i++) freq[(unsigned char)text[i]]++;
     for (int i = 0; i < 256; i++)
-        if (freq[i]) {
-            list[size++] = newNode(i, freq[i], NULL, NULL);
-            used++;
-        }
-
+        if (freq[i]) a[size++] = newNode(i, freq[i], NULL, NULL);
     while (size > 1) {
-        struct Node *a = removeMin(list, &size);
-        struct Node *b = removeMin(list, &size);
-        list[size++] = newNode(0, a->freq + b->freq, a, b);
+        struct Node *x = removeMin(a, &size), *y = removeMin(a, &size);
+        a[size++] = newNode(0, x->freq + y->freq, x, y);
     }
-    struct Node *root = list[0];
-    makeCodes(root, code, 0);
-
+    makeCodes(a[0], code, 0);
     printf("\nHuffman codes:\n");
     for (int i = 0; i < 256; i++)
-        if (freq[i])
-            printf("'%c' : %s\n", i, codes[i]);
-
+        if (freq[i]) printf("'%c' : %s\n", i, codes[i]);
+    printf("\nCompressed bits: ");
     for (int i = 0; i < n; i++) {
-        const char *c = codes[(unsigned char)text[i]];
-        strcpy(bits + pos, c);
-        pos += strlen(c);
+        printf("%s", codes[(unsigned char)text[i]]);
+        bits += strlen(codes[(unsigned char)text[i]]);
     }
-    printf("\nCompressed bits: %s\n", bits);
-
-    printf("Decompressed text: ");
-    struct Node *p = root;
-    for (int i = 0; i < pos; i++) {
-        if (p->left)
-            p = (bits[i] == '0') ? p->left : p->right;
-        if (!p->left) {
-            putchar(p->ch);
-            p = root;
-        }
-    }
-    printf("\n");
-
-    int dataBytes = (pos + 7) / 8;
-    int tableBytes = used * 5; /* 1 byte character + 4 byte frequency */
-    int total = dataBytes + tableBytes;
-    int rle = rleSize(text);
-
-    printf("\nOriginal size       : %d bytes\n", n);
-    printf("Huffman data only   : %d bytes (ratio %.2f)\n", dataBytes, (float)n / dataBytes);
-    printf("Huffman with table  : %d bytes (ratio %.2f)\n", total, (float)n / total);
-    printf("Run-length encoding : %d bytes (ratio %.2f)\n", rle, (float)n / rle);
-    freeTree(root);
+    for (int i = 0; i < n; i++)
+        if (i == 0 || text[i] != text[i - 1]) rle += 2;
+    int huff = (bits + 7) / 8;
+    printf("\n\nOriginal size : %d bytes\n", n);
+    printf("Huffman       : %d bytes (ratio %.2f)\n", huff, (float)n / huff);
+    printf("Run-length    : %d bytes (ratio %.2f)\n", rle, (float)n / rle);
     return 0;
 }

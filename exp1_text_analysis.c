@@ -1,119 +1,49 @@
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 
-#define SIZE 1009
-#define LEN 50
+char words[500][30];
+int count[500], n = 0;
+char *stop[] = {"the","is","and","a","an","of","to","in","on","for","it","that","this","are","was","with"};
 
-struct Node {
-    char word[LEN];
-    int count;
-    struct Node *next;
-};
-
-struct Node *table[SIZE];
-int unique = 0;
-
-const char *stopWords[] = {"the", "is", "and", "a", "an", "of", "to", "in",
-                           "on", "for", "it", "that", "this", "are", "was", "with"};
-
-int isStopWord(const char *w) {
-    int n = sizeof(stopWords) / sizeof(stopWords[0]);
-    for (int i = 0; i < n; i++)
-        if (strcmp(w, stopWords[i]) == 0)
-            return 1;
+int isStop(char *w) {
+    for (int i = 0; i < 16; i++)
+        if (strcmp(w, stop[i]) == 0) return 1;
     return 0;
 }
 
-unsigned int hash(const char *w) {
-    unsigned int h = 0;
-    while (*w)
-        h = h * 31 + (unsigned char)*w++;
-    return h % SIZE;
-}
-
-void insert(const char *w) {
-    unsigned int h = hash(w);
-    for (struct Node *p = table[h]; p != NULL; p = p->next) {
-        if (strcmp(p->word, w) == 0) {
-            p->count++;
-            return;
-        }
-    }
-    struct Node *node = malloc(sizeof(struct Node));
-    if (node == NULL) {
-        printf("Memory allocation failed\n");
-        exit(1);
-    }
-    strcpy(node->word, w);
-    node->count = 1;
-    node->next = table[h];
-    table[h] = node;
-    unique++;
-}
-
-int compare(const void *a, const void *b) {
-    const struct Node *x = *(struct Node *const *)a;
-    const struct Node *y = *(struct Node *const *)b;
-    if (x->count != y->count)
-        return y->count - x->count;
-    return strcmp(x->word, y->word);
+void add(char *w) {
+    for (int i = 0; i < n; i++)
+        if (strcmp(words[i], w) == 0) { count[i]++; return; }
+    strcpy(words[n], w);
+    count[n++] = 1;
 }
 
 int main() {
-    char fileName[100], word[LEN];
-    int c, len = 0, topN;
-
+    char file[50], w[30];
+    int top;
     printf("Enter file name: ");
-    if (scanf("%99s", fileName) != 1)
-        return 1;
-
-    FILE *fp = fopen(fileName, "r");
-    if (fp == NULL) {
-        printf("Cannot open file\n");
-        return 1;
+    scanf("%s", file);
+    FILE *fp = fopen(file, "r");
+    if (fp == NULL) { printf("Cannot open file\n"); return 1; }
+    while (fscanf(fp, "%29s", w) == 1) {
+        int k = 0;
+        for (int i = 0; w[i]; i++)
+            if (isalpha(w[i])) w[k++] = tolower(w[i]);
+        w[k] = '\0';
+        if (k > 0 && !isStop(w)) add(w);
     }
-
-    do {
-        c = fgetc(fp);
-        if (c != EOF && isalpha(c)) {
-            if (len < LEN - 1)
-                word[len++] = tolower(c);
-        } else if (len > 0) {
-            word[len] = '\0';
-            if (!isStopWord(word))
-                insert(word);
-            len = 0;
-        }
-    } while (c != EOF);
     fclose(fp);
-
-    if (unique == 0) {
-        printf("No words found\n");
-        return 0;
-    }
-
-    struct Node **list = malloc(unique * sizeof(struct Node *));
-    if (list == NULL)
-        return 1;
-    int k = 0;
-    for (int i = 0; i < SIZE; i++)
-        for (struct Node *p = table[i]; p != NULL; p = p->next)
-            list[k++] = p;
-
-    qsort(list, unique, sizeof(struct Node *), compare);
-
+    for (int i = 0; i < n - 1; i++)
+        for (int j = i + 1; j < n; j++)
+            if (count[j] > count[i]) {
+                int t = count[i]; count[i] = count[j]; count[j] = t;
+                char s[30]; strcpy(s, words[i]); strcpy(words[i], words[j]); strcpy(words[j], s);
+            }
     printf("How many top words: ");
-    if (scanf("%d", &topN) != 1)
-        return 1;
-
+    scanf("%d", &top);
     printf("\nWord            Frequency\n");
-    for (int i = 0; i < topN && i < unique; i++)
-        printf("%-15s %d\n", list[i]->word, list[i]->count);
-
-    for (int i = 0; i < unique; i++)
-        free(list[i]);
-    free(list);
+    for (int i = 0; i < top && i < n; i++)
+        printf("%-15s %d\n", words[i], count[i]);
     return 0;
 }
